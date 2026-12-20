@@ -134,7 +134,7 @@ vendor/lib/libmediahal_passthrough.so
 vendor/lib/libmediahal_resman.so
 vendor/lib/libmediahal_tsplayer.so
 vendor/lib/libmediahal_tunnelrenderer.so
-vendor/lib/libmediahal_videodec.so
+vendor/lib/libmediahal_videodec.so|ff1263ba9bd2697978b15f4147408a7a3a7ea81c|a8d5cac416b14bc6ca8ef750605739a8482a6629
 vendor/lib/libmediaproxy_consumer.so
 vendor/lib/libmediaproxy_producer.so
 vendor/lib/libvendor_c2common.so
