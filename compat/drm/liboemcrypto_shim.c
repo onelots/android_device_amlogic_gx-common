@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Installed as liboemcrypto.so and linked against liboemcrypto_vendor.so via
- * DT_NEEDED so dlsym() intercepts only _oecc48, _oecc1501, and _oecc93 while
- * all other symbols resolve directly from liboemcrypto_vendor.so (preserving
- * exact symbol presence/absence for both pre-v16 and v16+ libraries).
+ * DT_NEEDED so dlsym() intercepts only _oecc40, _oecc48, _oecc1501, and
+ * _oecc93 while all other symbols resolve directly from liboemcrypto_vendor.so
+ * (preserving exact symbol presence/absence for both pre-v16 and v16+
+ * libraries).
  */
 
 #define LOG_TAG "oemcrypto_shim"
@@ -209,4 +210,23 @@ uint32_t _oecc93(uint32_t session, const void *data_addr, uint32_t data_len,
             prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
 
     return real_fn(session, data_addr, data_len, wrapped_out, subsample_flags);
+}
+
+/* OEMCrypto_CopyBuffer_V14 */
+typedef uint32_t (*fn_oecc40_t)(const void *data_addr, uint32_t data_len,
+                                const shim_dest_buffer_desc_t *out_buffer,
+                                uint32_t subsample_flags);
+
+uint32_t _oecc40(const void *data_addr, uint32_t data_len,
+                 const shim_dest_buffer_desc_t *out_buffer, uint32_t subsample_flags) {
+    static fn_oecc40_t real_fn = NULL;
+    if (!real_fn) real_fn = (fn_oecc40_t)resolve_sym("_oecc40");
+    if (!real_fn) return 28;
+
+    shim_dest_buffer_desc_t local_desc;
+    shim_native_handle_t local_nh;
+    const shim_dest_buffer_desc_t *wrapped_out =
+            prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
+
+    return real_fn(data_addr, data_len, wrapped_out, subsample_flags);
 }
