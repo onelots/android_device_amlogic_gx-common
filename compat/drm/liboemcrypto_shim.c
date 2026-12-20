@@ -58,6 +58,16 @@ typedef struct {
 
 #define OEMCrypto_BufferType_Secure 1
 
+/*
+ * Pre-v16 Amlogic OEMCrypto reads a fifth word past the descriptor and, for
+ * CTR decrypts into secure memory, copies that many leading bytes unchanged.
+ * Nothing in the v16 CDM sets it, so hand the library a zeroed one.
+ */
+typedef struct {
+    shim_dest_buffer_desc_t desc;
+    uint32_t clear_prefix;
+} shim_local_dest_t;
+
 static void *g_vendor_lib = NULL;
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
 /* Pre-v16 vendor OEMCrypto wants secmem handles, v16 resolves dmabuf fds itself. */
@@ -89,19 +99,22 @@ static void *resolve_sym(const char *name) {
 
 static const shim_dest_buffer_desc_t *prepare_dest_buffer(
         const shim_dest_buffer_desc_t *in_desc,
-        shim_dest_buffer_desc_t *local_desc,
+        shim_local_dest_t *local,
         shim_native_handle_t *local_nh) {
     if (!g_translate_fd || !in_desc || in_desc->type != OEMCrypto_BufferType_Secure ||
         !in_desc->handle_or_addr) {
         return in_desc;
     }
 
+    local->desc = *in_desc;
+    local->clear_prefix = 0;
+
     const shim_native_handle_t *nh = (const shim_native_handle_t *)in_desc->handle_or_addr;
     uint32_t raw_val = (uint32_t)nh->data[0];
 
     /* Already a secmem handle (0xe2e0XXXX) or paddr, not an fd. */
     if ((raw_val >> 16) != 0 || nh->numFds <= 0) {
-        return in_desc;
+        return &local->desc;
     }
 
     int dmabuf_fd = nh->data[0];
@@ -110,7 +123,7 @@ static const shim_dest_buffer_desc_t *prepare_dest_buffer(
             NULL, map_len, PROT_READ, MAP_SHARED, dmabuf_fd, 0);
     if (block == MAP_FAILED) {
         ALOGE("prepare_dest_buffer: mmap(fd=%d) failed: %s", dmabuf_fd, strerror(errno));
-        return in_desc;
+        return &local->desc;
     }
 
     uint32_t ver = block->version;
@@ -136,15 +149,14 @@ static const shim_dest_buffer_desc_t *prepare_dest_buffer(
     if (target_handle == 0) {
         ALOGE("prepare_dest_buffer: fd=%d has empty secure_block_info (ver=%u, handle=0x%x, paddr=0x%x)",
               dmabuf_fd, ver, sec_handle, paddr);
-        return in_desc;
+        return &local->desc;
     }
 
     *local_nh = *nh;
     local_nh->data[0] = (int)target_handle;
 
-    *local_desc = *in_desc;
-    local_desc->handle_or_addr = local_nh;
-    return local_desc;
+    local->desc.handle_or_addr = local_nh;
+    return &local->desc;
 }
 
 /* OEMCrypto_DecryptCENC */
@@ -161,7 +173,7 @@ uint32_t _oecc48(uint32_t session, const void *data_addr, uint32_t data_len,
     if (!real_fn) real_fn = (fn_oecc48_t)resolve_sym("_oecc48");
     if (!real_fn) return 28;
 
-    shim_dest_buffer_desc_t local_desc;
+    shim_local_dest_t local_desc;
     shim_native_handle_t local_nh;
     const shim_dest_buffer_desc_t *wrapped_out =
             prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
@@ -184,7 +196,7 @@ uint32_t _oecc1501(uint32_t session, const void *data_addr, uint32_t data_len,
     if (!real_fn) real_fn = (fn_oecc1501_t)resolve_sym("_oecc1501");
     if (!real_fn) return 28;
 
-    shim_dest_buffer_desc_t local_desc;
+    shim_local_dest_t local_desc;
     shim_native_handle_t local_nh;
     const shim_dest_buffer_desc_t *wrapped_out =
             prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
@@ -204,7 +216,7 @@ uint32_t _oecc93(uint32_t session, const void *data_addr, uint32_t data_len,
     if (!real_fn) real_fn = (fn_oecc93_t)resolve_sym("_oecc93");
     if (!real_fn) return 28;
 
-    shim_dest_buffer_desc_t local_desc;
+    shim_local_dest_t local_desc;
     shim_native_handle_t local_nh;
     const shim_dest_buffer_desc_t *wrapped_out =
             prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
@@ -223,7 +235,7 @@ uint32_t _oecc40(const void *data_addr, uint32_t data_len,
     if (!real_fn) real_fn = (fn_oecc40_t)resolve_sym("_oecc40");
     if (!real_fn) return 28;
 
-    shim_dest_buffer_desc_t local_desc;
+    shim_local_dest_t local_desc;
     shim_native_handle_t local_nh;
     const shim_dest_buffer_desc_t *wrapped_out =
             prepare_dest_buffer(out_buffer, &local_desc, &local_nh);
