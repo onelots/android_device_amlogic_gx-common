@@ -36,6 +36,16 @@ blob_fixups: blob_fixups_user_type = {
     'vendor/lib/libmeson_display_service.so': blob_fixup()
         .add_needed('libbase_shim.so')
         .add_needed('libui_shim.so'),
+    # Send secure codec config to the decoder as a regular input buffer
+    'vendor/lib/libmediahal_videodec.so': blob_fixup()
+        .binary_regex_replace(
+            b'\xb8\xf1\xff\\?\x0f\xdd\x94\xf8',
+            b'\xb8\xf1\xff\x3f\x00\xbf\x94\xf8',
+        )
+        .binary_regex_replace(
+            b'\xb8\xf1\xff\\?\x1d\xdd\x94\xf8',
+            b'\xb8\xf1\xff\x3f\x00\xbf\x94\xf8',
+        ),
     # Decode YCbCr_420_888 as NV21, the layout gralloc gives that format
     'vendor/lib/libcodec2_aml_video_decoder.so': blob_fixup()
         .binary_regex_replace(
